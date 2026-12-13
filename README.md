@@ -35,11 +35,35 @@
 
 ## Benchmarks
 
-![Diskk Performance Benchmarks](assets/benchmarks.svg)
+![Diskk Performance Benchmarks](assets/benchmarks.png)
 
 > Measured in `--release` (`opt-level = 3`, `lto = "thin"`) on **Intel Core i9-12900K (24 logical CPUs)**, Windows 10/11, warm OS directory cache (best of 3 runs).
 
-### Scanner Throughput & Thread Scaling
+### Head-to-Head vs. Popular Disk Analyzers (Same Machine & Cache)
+
+Measured non-interactively with apparent size on **Intel Core i9-12900K (24 logical CPUs)**, Windows 10/11, best of 3 warm-cache runs. Speedup is shown relative to the slowest analyzer (`dust = 1.00×`):
+
+#### `C:\Windows` (44.66 GB · 206,423 files · 104,159 dirs, Heavy NTFS Tree)
+
+| Tool | Language | Wall Time | vs. Slowest (`dust`) | Peak RAM | Reported Total |
+| --- | --- | :---: | :---: | :---: | :---: |
+| **Diskk (`24T`)** | **Rust (Win32 `LARGE_FETCH`)** | **`3.48 s`** | **`3.85×` faster** | `26.6 MiB` (`7.42×` less) | **44.66 GB** |
+| **gdu `5.38.0`** | Go | `5.30 s` | `2.53×` faster | `63.9 MiB` (`3.09×` less) | 44.7 GiB |
+| **Diskk (`8T` default)** | **Rust (Win32 `LARGE_FETCH`)** | **`5.41 s`** | **`2.48×` faster** | **`22.5 MiB` (`8.77×` less)** | **44.66 GB** |
+| **dua-cli `3.1.1`** | Rust | `5.52 s` | `2.43×` faster | `30.8 MiB` (`6.41×` less) | 33.80 GiB *(49 IO err)* |
+| **dust `1.2.8`** | Rust | `13.39 s` | `1.00×` *(slowest)* | `197.4 MiB` *(1.00×)* | 44 GiB |
+
+#### `C:\Program Files` (46.37 GB · 96,372 files · 11,434 dirs)
+
+| Tool | Wall Time | vs. Slowest (`dust`) | Peak RAM | Notes |
+| --- | :---: | :---: | :---: | --- |
+| **dua-cli `3.1.1`** *(24T)* | `0.26 s` | `6.95×` faster | `17.7 MiB` | `45.59 GiB` *(2 IO err)* |
+| **Diskk (`24T`)** | **`0.28 s`** | **`6.48×` faster** | **`7.4 MiB`** | **Full `46.37 GB`** |
+| **gdu `5.38.0`** *(24T)* | `0.36 s` | `5.13×` faster | `31.3 MiB` | `46.4 GiB` |
+| **Diskk (`8T` default)** | **`0.46 s`** | **`3.94×` faster** | **`5.4 MiB` (Lowest)** | **Full `46.37 GB`** |
+| **dust `1.2.8`** | `1.82 s` | `1.00×` *(slowest)* | `56.6 MiB` | `46 GiB` |
+
+### Scanner Throughput & Thread Scaling (`Diskk` Internal Engine)
 
 | Target Directory | Dataset Size | Baseline `std::fs` (1T) | Diskk (1T) | Diskk (2T) | Diskk (4T) | Diskk (8T) | Peak Throughput |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -48,7 +72,7 @@
 
 ### Memory & Chart Layout Compute (`1280 × 800`, 200-frame avg)
 
-- **Compact Arena Footprint**: `48 B` per `DirNode` with zero-copy labels in a single contiguous UTF-8 buffer — `61.99 KB` (`5.55 B/scanned dir`) for `C:\Program Files`, and `4.68 MB` (`47.07 B/scanned dir`) for `C:\Windows`.
+- **Compact Arena Footprint**: `48 B` per `DirNode` with zero-copy labels in a single contiguous UTF-8 buffer (`61.99 KB` / `5.55 B/scanned dir` for `C:\Program Files`, and `4.68 MB` / `47.07 B/scanned dir` for `C:\Windows`).
 - **Chart Layout Compute**:
   - **Sunburst**: `1.1–1.8 µs` (`140–184` sectors)
   - **Icicle**: `0.9–1.2 µs` (`126–151` bars)
@@ -136,7 +160,8 @@ cargo test
 ```text
 diskk/
 ├── assets/
-│   ├── benchmarks.svg  # Benchmark infographic
+│   ├── benchmarks.png  # Rendered 2x HiDPI benchmark infographic (IBM Plex Sans)
+│   ├── benchmarks.svg  # Vector source for benchmark infographic
 │   ├── diskk.desktop   # Freedesktop launcher for Linux
 │   ├── Diskk.icon/     # Apple Icon Composer Liquid Glass bundle
 │   ├── icon.ico        # Multi-resolution Windows icon

@@ -822,7 +822,7 @@ fn build_tree_from_records(
     }
 
     // 2. Prune sub-pixel deep directories (depth >= 4 and < 0.02% of root) while keeping
-    //    exact totals rolled up in their parent — slashes full-drive tree RAM by 20-50x!
+    //    exact totals rolled up in their parent (slashes full-drive tree RAM by 20-50x).
     let root_total = nodes[0].total_size;
     let min_keep_size = root_total / 5000;
     let mut remap = vec![NO_PARENT; n];

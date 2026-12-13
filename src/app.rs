@@ -520,7 +520,7 @@ impl DiskkApp {
                 let snapshot = build_graph_context(tree, self.focus_id);
                 return format!(
                     "You are a helpful disk cleanup & storage advisor inside Diskk (a disk usage analyzer). \
-                     Answer directly in plain text using ONLY the disk graph snapshot below — do NOT run shell commands or file tools. \
+                     Answer directly in plain text using ONLY the disk graph snapshot below; do NOT run shell commands or file tools. \
                      Give concrete, safe advice on what can be uninstalled, cleaned, or archived, and warn against deleting OS files.\n\n\
                      {}\nUser question: {}",
                     snapshot, user_prompt
@@ -2625,7 +2625,7 @@ impl DiskkApp {
                             .text_right()
                             .child(format_count(focus.own_file_count as u64)),
                     )
-                    .child(div().w(px(58.0)).text_right().child("—"))
+                    .child(div().w(px(58.0)).text_right().child("-"))
                     .child(div().w(px(88.0))),
             );
         }
@@ -3462,7 +3462,7 @@ impl DiskkApp {
                             .child(if is_focused {
                                 format!("Message {}… ▏", agent_name)
                             } else {
-                                format!("Message {} — ask about your disk…", agent_name)
+                                format!("Message {}: ask about your disk…", agent_name)
                             })
                     } else {
                         div()

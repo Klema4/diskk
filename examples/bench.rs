@@ -48,10 +48,46 @@ fn tree_heap_bytes(tree: &DirTree) -> usize {
 }
 
 fn main() {
-    let target = std::env::args()
-        .nth(1)
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let scan_only = args.iter().any(|a| a == "--scan-only");
+    let mut custom_threads: Option<usize> = None;
+    let mut target: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--scan-only" {
+            i += 1;
+        } else if args[i] == "--threads" && i + 1 < args.len() {
+            custom_threads = args[i + 1].parse().ok();
+            i += 2;
+        } else {
+            target = Some(PathBuf::from(&args[i]));
+            i += 1;
+        }
+    }
+    let target = target.unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
+
+    if scan_only {
+        let mut opts = ScanOptions::default();
+        if let Some(t) = custom_threads {
+            opts.thread_count = t;
+        }
+        let threads_used = opts.thread_count;
+        let t = Instant::now();
+        let tree = scan_directory(target, opts, Arc::new(ScanProgress::new()));
+        let dt = t.elapsed().as_secs_f64();
+        let r = tree.root().expect("Target root missing");
+        println!(
+            "Diskk ({}T): {:.3}s | {} | {} files | {} dirs | {} nodes ({:.2} KB arena)",
+            threads_used,
+            dt,
+            format_bytes(r.total_size),
+            format_count(r.file_count as u64),
+            format_count(r.dir_count as u64),
+            format_count(tree.nodes.len() as u64),
+            tree_heap_bytes(&tree) as f64 / 1024.0
+        );
+        return;
+    }
 
     println!("=== Diskk Benchmark Suite ===");
     println!("Target: {}", target.display());
