@@ -286,16 +286,20 @@ mod tests {
 
     #[test]
     fn test_tree_paths_and_removal() {
+        let root = if cfg!(windows) { "C:\\" } else { "/" };
         let mut tree = make_test_tree(
-            "C:\\",
+            root,
             &[
-                ("C:\\", NO_PARENT, 300, 50, 10, 2, 0, &[1]),
+                (root, NO_PARENT, 300, 50, 10, 2, 0, &[1]),
                 ("Users", 0, 250, 50, 8, 1, 1, &[2]),
                 ("Games", 1, 200, 200, 5, 0, 2, &[]),
             ],
         );
 
-        assert_eq!(tree.full_path(2), PathBuf::from("C:\\Users\\Games"));
+        assert_eq!(
+            tree.full_path(2),
+            PathBuf::from(root).join("Users").join("Games")
+        );
         assert_eq!(tree.ancestors(2), vec![0, 1, 2]);
         assert!(tree.is_descendant_of(2, 0));
 

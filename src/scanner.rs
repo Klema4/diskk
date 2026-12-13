@@ -1,7 +1,9 @@
 use crate::drives::query_drive_space;
 use crate::tree::{DirNode, DirTree, NO_PARENT};
 use crossbeam_deque::{Injector, Steal, Stealer, Worker};
-use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
