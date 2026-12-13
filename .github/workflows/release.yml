@@ -78,8 +78,8 @@ jobs:
           Copy-Item $bin "dist/diskk-$tag-windows-x86_64.exe"
           Compress-Archive -Path $bin, "LICENSE", "README.md" -DestinationPath "dist/diskk-$tag-windows-x86_64.zip" -Force
 
-      - name: Package Unix artifacts
-        if: runner.os != 'Windows'
+      - name: Package Linux artifacts
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           TAG="${{ github.ref_name }}"
@@ -89,6 +89,47 @@ jobs:
           cp LICENSE README.md staging/
           chmod +x staging/diskk
           tar -czf "dist/diskk-${TAG}-${{ matrix.artifact_name }}.tar.gz" -C staging .
+
+      - name: Package macOS .app & .dmg
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          TAG="${{ github.ref_name }}"
+          [[ "$TAG" == v* ]] || TAG="v0.1.0"
+          VERSION="${TAG#v}"
+          mkdir -p dist staging/Diskk.app/Contents/MacOS staging/Diskk.app/Contents/Resources
+          cp "target/${{ matrix.target }}/release/diskk" staging/Diskk.app/Contents/MacOS/diskk
+          chmod +x staging/Diskk.app/Contents/MacOS/diskk
+          cat > staging/Diskk.app/Contents/Info.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>Diskk</string>
+            <key>CFBundleDisplayName</key>
+            <string>Diskk</string>
+            <key>CFBundleIdentifier</key>
+            <string>io.github.klema4.diskk</string>
+            <key>CFBundleVersion</key>
+            <string>${VERSION}</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${VERSION}</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleExecutable</key>
+            <string>diskk</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>11.0</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint staging/Diskk.app/Contents/Info.plist
+          codesign --force --deep --sign - staging/Diskk.app
+          ln -s /Applications staging/Applications
+          hdiutil create -volname "Diskk ${TAG}" -srcfolder staging -ov -format UDZO "dist/diskk-${TAG}-${{ matrix.artifact_name }}.dmg"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4

@@ -33,6 +33,22 @@
 
 ---
 
+## Downloads & Installation
+
+Prebuilt binaries are available on the [Releases](https://github.com/Klema4/diskk/releases) page:
+
+- **Windows (`x86_64`)**: Download `diskk-*-windows-x86_64.exe` (standalone portable binary) or the `.zip` archive.
+- **macOS (`Apple Silicon` & `Intel`)**: Download the `.dmg` for your architecture (`macos-arm64` or `macos-x86_64`), open it, and drag **Diskk.app** to **Applications**.
+  > **Note on macOS Gatekeeper:** Because prebuilt macOS releases are not notarized with an Apple Developer ID certificate, macOS may show *"Apple could not verify that Diskk is free of malware"*. To open it:
+  > - **Via System Settings:** Click **Done**, open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+  > - **Via Terminal:** Remove the download quarantine attribute:
+  >   ```bash
+  >   xattr -cr /Applications/Diskk.app
+  >   ```
+- **Linux (`x86_64`)**: Extract the `.tar.gz` archive and run `./diskk`.
+
+---
+
 ## Building from Source
 
 ### Prerequisites
@@ -48,7 +64,7 @@
 ### Compile & Run
 
 ```bash
-git clone https://github.com/your-username/diskk.git
+git clone https://github.com/Klema4/diskk.git
 cd diskk
 cargo build --release
 ```
