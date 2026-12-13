@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Diskk
+GenericName=Disk Usage Analyzer
+Comment=Fast, modern, GPU-accelerated disk usage analyzer
+Exec=diskk
+Icon=diskk
+Terminal=false
+Categories=System;Utility;Filesystem;
+Keywords=disk;storage;usage;sunburst;treemap;analyzer;
+StartupWMClass=diskk

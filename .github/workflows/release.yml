@@ -86,6 +86,8 @@ jobs:
           [[ "$TAG" == v* ]] || TAG="v0.1.0"
           mkdir -p dist staging
           cp "target/${{ matrix.target }}/release/diskk" staging/diskk
+          cp assets/icon.png staging/diskk.png
+          cp assets/diskk.desktop staging/diskk.desktop
           cp LICENSE README.md staging/
           chmod +x staging/diskk
           tar -czf "dist/diskk-${TAG}-${{ matrix.artifact_name }}.tar.gz" -C staging .
@@ -97,9 +99,36 @@ jobs:
           TAG="${{ github.ref_name }}"
           [[ "$TAG" == v* ]] || TAG="v0.1.0"
           VERSION="${TAG#v}"
-          mkdir -p dist staging/Diskk.app/Contents/MacOS staging/Diskk.app/Contents/Resources
+          RES="staging/Diskk.app/Contents/Resources"
+          mkdir -p dist staging/Diskk.app/Contents/MacOS "$RES"
           cp "target/${{ matrix.target }}/release/diskk" staging/Diskk.app/Contents/MacOS/diskk
           chmod +x staging/Diskk.app/Contents/MacOS/diskk
+
+          # Compile native Liquid Glass Assets.car + .icns via Xcode actool when available
+          xcrun actool assets/Diskk.icon \
+            --compile "$RES" \
+            --app-icon Diskk \
+            --platform macosx \
+            --target-device mac \
+            --minimum-deployment-target 11.0 \
+            --output-partial-info-plist /tmp/icon-partial.plist || true
+
+          # Always ensure Diskk.icns exists (fallback for older Xcode runners)
+          if [ ! -f "$RES/Diskk.icns" ]; then
+            mkdir -p /tmp/Diskk.iconset
+            sips -z 16 16     assets/icon.png --out /tmp/Diskk.iconset/icon_16x16.png >/dev/null
+            sips -z 32 32     assets/icon.png --out /tmp/Diskk.iconset/icon_16x16@2x.png >/dev/null
+            sips -z 32 32     assets/icon.png --out /tmp/Diskk.iconset/icon_32x32.png >/dev/null
+            sips -z 64 64     assets/icon.png --out /tmp/Diskk.iconset/icon_32x32@2x.png >/dev/null
+            sips -z 128 128   assets/icon.png --out /tmp/Diskk.iconset/icon_128x128.png >/dev/null
+            sips -z 256 256   assets/icon.png --out /tmp/Diskk.iconset/icon_128x128@2x.png >/dev/null
+            sips -z 256 256   assets/icon.png --out /tmp/Diskk.iconset/icon_256x256.png >/dev/null
+            sips -z 512 512   assets/icon.png --out /tmp/Diskk.iconset/icon_256x256@2x.png >/dev/null
+            sips -z 512 512   assets/icon.png --out /tmp/Diskk.iconset/icon_512x512.png >/dev/null
+            cp assets/icon.png /tmp/Diskk.iconset/icon_512x512@2x.png
+            iconutil -c icns /tmp/Diskk.iconset -o "$RES/Diskk.icns"
+          fi
+
           cat > staging/Diskk.app/Contents/Info.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -119,6 +148,10 @@ jobs:
             <string>APPL</string>
             <key>CFBundleExecutable</key>
             <string>diskk</string>
+            <key>CFBundleIconFile</key>
+            <string>Diskk</string>
+            <key>CFBundleIconName</key>
+            <string>Diskk</string>
             <key>LSMinimumSystemVersion</key>
             <string>11.0</string>
             <key>NSHighResolutionCapable</key>
