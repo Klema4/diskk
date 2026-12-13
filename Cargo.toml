@@ -27,7 +27,8 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+# Pin libc < 0.2.190 so gpui 0.2 -> zed-async-tar -> xattr 0.2.3 keeps libc::ENOATTR on Linux
+libc = ">=0.2.155, <0.2.190"
 
 [profile.release]
 opt-level = 3
