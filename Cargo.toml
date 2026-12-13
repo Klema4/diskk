@@ -1,0 +1,36 @@
+[package]
+name = "diskk"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+readme = "README.md"
+description = "Fast, modern GPU-accelerated disk usage analyzer inspired by HDGraph, built with Rust and GPUI"
+keywords = ["disk", "usage", "analyzer", "gpui", "sunburst"]
+categories = ["filesystem", "visualization"]
+
+[dependencies]
+gpui = "0.2"
+crossbeam-deque = "0.8"
+rfd = "0.15"
+trash = "5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
