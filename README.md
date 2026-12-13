@@ -6,6 +6,9 @@
 [![Rust](https://img.shields.io/badge/rust-2024%20edition-orange.svg)](https://www.rust-lang.org/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#building-from-source)
 
+<img width="1920" height="1080" alt="Diskk" src="https://github.com/user-attachments/assets/4a616339-3972-4e67-93fa-627593af1ff8" />
+
+
 ---
 
 ## Features
