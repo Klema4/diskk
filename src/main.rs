@@ -1,16 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod acp;
-mod ai_context;
-mod app;
-mod charts;
-mod drives;
-mod icons;
-mod scanner;
-mod theme;
-mod tree;
-
-use app::DiskkApp;
+use diskk::app::DiskkApp;
+use diskk::{icons, scanner};
 use gpui::*;
 use std::borrow::Cow;
 
@@ -26,23 +17,23 @@ fn main() {
     Application::new()
         .with_assets(icons::DiskkAssets)
         .run(|cx: &mut App| {
-        load_embedded_fonts(cx);
-        let bounds = Bounds::centered(None, size(px(1240.0), px(820.0)), cx);
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some(SharedString::from("Diskk")),
-                    appears_transparent: true,
+            load_embedded_fonts(cx);
+            let bounds = Bounds::centered(None, size(px(1240.0), px(820.0)), cx);
+            cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    titlebar: Some(TitlebarOptions {
+                        title: Some(SharedString::from("Diskk")),
+                        appears_transparent: true,
+                        ..Default::default()
+                    }),
+                    window_min_size: Some(size(px(860.0), px(560.0))),
                     ..Default::default()
-                }),
-                window_min_size: Some(size(px(860.0), px(560.0))),
-                ..Default::default()
-            },
-            |_window, cx| cx.new(|cx| DiskkApp::new(cx)),
-        )
-        .expect("Failed to open Diskk window");
-        cx.activate(true);
-        scanner::trim_working_set();
-    });
+                },
+                |_window, cx| cx.new(|cx| DiskkApp::new(cx)),
+            )
+            .expect("Failed to open Diskk window");
+            cx.activate(true);
+            scanner::trim_working_set();
+        });
 }

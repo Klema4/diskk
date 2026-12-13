@@ -1,0 +1,172 @@
+<svg width="960" height="600" viewBox="0 0 960 600" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="960" y2="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#111317"/>
+      <stop offset="100%" stop-color="#16191F"/>
+    </linearGradient>
+    <linearGradient id="accentBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#18C6CF"/>
+      <stop offset="100%" stop-color="#2D7AF6"/>
+    </linearGradient>
+    <linearGradient id="blueSoft" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="logoGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#18C6CF"/>
+      <stop offset="100%" stop-color="#1947E0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Card -->
+  <rect x="0.5" y="0.5" width="959" height="599" rx="14" fill="url(#bgGrad)" stroke="#2A2F38"/>
+
+  <!-- Header -->
+  <g transform="translate(28, 24)">
+    <rect x="0" y="0" width="36" height="36" rx="8" fill="url(#logoGrad)"/>
+    <g transform="translate(6, 5) scale(0.068)">
+      <path d="M70.7061 141.509C77.455 205.851 131.87 256 198 256C218.596 256 238.055 251.133 255.293 242.49C255.759 246.93 256 251.437 256 256C256 326.692 198.692 384 128 384C57.3075 384 0 326.692 0 256C0 205.904 28.7793 162.531 70.7061 141.509Z" fill="#FFFFFF" fill-opacity="0.9"/>
+      <path d="M198 0C268.692 0 326 57.3075 326 128C326 178.096 297.22 221.468 255.293 242.49C248.544 178.148 194.129 128 128 128C107.404 128 87.9438 132.866 70.7061 141.509C70.2404 137.069 70 132.563 70 128C70 57.3075 127.308 0 198 0Z" fill="#FFFFFF"/>
+    </g>
+    <text x="48" y="16" fill="#E6EDF3" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="18" font-weight="700">Diskk v0.1.0 — Performance Benchmarks</text>
+    <text x="48" y="34" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="12">Native Win32 FindFirstFileExW (LARGE_FETCH) · 48-byte CSR Arena · GPU Canvas</text>
+
+    <rect x="618" y="4" width="286" height="28" rx="6" fill="#1B1F27" stroke="#2D333E"/>
+    <text x="761" y="22" text-anchor="middle" fill="#9CA3AF" font-family="IBM Plex Mono, Consolas, monospace" font-size="11">i9-12900K (24T) · Windows · Release LTO</text>
+  </g>
+
+  <!-- 4 KPI Cards Row -->
+  <g transform="translate(28, 78)">
+    <!-- KPI 1 -->
+    <rect x="0" y="0" width="214" height="86" rx="10" fill="#181C23" stroke="#2A2F38"/>
+    <text x="16" y="24" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="600">PEAK SCAN THROUGHPUT</text>
+    <text x="16" y="54" fill="#38BDF8" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="25" font-weight="700">281,444 /s</text>
+    <text x="16" y="72" fill="#6E7681" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11">entries/s on Program Files (8T)</text>
+
+    <!-- KPI 2 -->
+    <rect x="230" y="0" width="214" height="86" rx="10" fill="#181C23" stroke="#2A2F38"/>
+    <text x="246" y="24" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="600">SPEEDUP VS STD::FS</text>
+    <text x="246" y="54" fill="#34D399" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="25" font-weight="700">4.01×</text>
+    <text x="246" y="72" fill="#6E7681" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11">0.383s vs 1.537s (Program Files)</text>
+
+    <!-- KPI 3 -->
+    <rect x="460" y="0" width="214" height="86" rx="10" fill="#181C23" stroke="#2A2F38"/>
+    <text x="476" y="24" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="600">COMPACT TREE ARENA</text>
+    <text x="476" y="54" fill="#A78BFA" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="25" font-weight="700">5.55 B/dir</text>
+    <text x="476" y="72" fill="#6E7681" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11">62.0 KB for 11,434 scanned dirs</text>
+
+    <!-- KPI 4 -->
+    <rect x="690" y="0" width="214" height="86" rx="10" fill="#181C23" stroke="#2A2F38"/>
+    <text x="706" y="24" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11.5" font-weight="600">CHART LAYOUT LATENCY</text>
+    <text x="706" y="54" fill="#FBBF24" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="25" font-weight="700">1.1–18.3 µs</text>
+    <text x="706" y="72" fill="#6E7681" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="10.5">Sunburst · Icicle · Treemap (1280×800)</text>
+  </g>
+
+  <!-- Chart 1: C:\Program Files -->
+  <g transform="translate(28, 182)">
+    <rect x="0" y="0" width="444" height="236" rx="10" fill="#181C23" stroke="#2A2F38"/>
+    <text x="18" y="26" fill="#E6EDF3" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="14" font-weight="600">Scan Time — C:\Program Files</text>
+    <text x="18" y="43" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11.5">46.37 GB · 96,372 files · 11,434 dirs (lower is better)</text>
+
+    <!-- Bars (max time ~1.561s -> 210px width) -->
+    <!-- Row 1: std::fs 1T -->
+    <text x="18" y="75" fill="#9CA3AF" font-family="IBM Plex Mono, Consolas, monospace" font-size="11.5">std::fs (1T)</text>
+    <rect x="114" y="62" width="207" height="18" rx="4" fill="#3B4252"/>
+    <text x="329" y="75" fill="#9CA3AF" font-family="IBM Plex Mono, Consolas, monospace" font-size="11">1.537s (1.00×)</text>
+
+    <!-- Row 2: Diskk 1T -->
+    <text x="18" y="109" fill="#CBD5E1" font-family="IBM Plex Mono, Consolas, monospace" font-size="11.5">Diskk (1T)</text>
+    <rect x="114" y="96" width="210" height="18" rx="4" fill="#334E7B"/>
+    <text x="332" y="109" fill="#CBD5E1" font-family="IBM Plex Mono, Consolas, monospace" font-size="11">1.561s (0.98×)</text>
+
+    <!-- Row 3: Diskk 2T -->
+    <text x="18" y="143" fill="#CBD5E1" font-family="IBM Plex Mono, Consolas, monospace" font-size="11.5">Diskk (2T)</text>
+    <rect x="114" y="130" width="103" height="18" rx="4" fill="#2563EB"/>
+    <text x="225" y="143" fill="#CBD5E1" font-family="IBM Plex Mono, Consolas, monospace" font-size="11">0.764s (2.01×)</text>
+
+    <!-- Row 4: Diskk 4T -->
+    <text x="18" y="177" fill="#CBD5E1" font-family="IBM Plex Mono, Consolas, monospace" font-size="11.5">Diskk (4T)</text>
+    <rect x="114" y="164" width="72" height="18" rx="4" fill="url(#blueSoft)"/>
+    <text x="194" y="177" fill="#CBD5E1" font-family="IBM Plex Mono, Consolas, monospace" font-size="11">0.537s (2.86×)</text>
+
+    <!-- Row 5: Diskk 8T -->
+    <text x="18" y="211" fill="#38BDF8" font-family="IBM Plex Mono, Consolas, monospace" font-size="11.5" font-weight="700">Diskk (8T)</text>
+    <rect x="114" y="198" width="52" height="18" rx="4" fill="url(#accentBar)"/>
+    <text x="174" y="211" fill="#38BDF8" font-family="IBM Plex Mono, Consolas, monospace" font-size="11" font-weight="700">0.383s (4.01× · 281k/s)</text>
+  </g>
+
+  <!-- Chart 2: C:\Windows -->
+  <g transform="translate(488, 182)">
+    <rect x="0" y="0" width="444" height="236" rx="10" fill="#181C23" stroke="#2A2F38"/>
+    <text x="18" y="26" fill="#E6EDF3" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="14" font-weight="600">Scan Time — C:\Windows (Heavy NTFS)</text>
+    <text x="18" y="43" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11.5">44.66 GB · 206,423 files · 104,159 dirs (lower is better)</text>
+
+    <!-- Bars (max time 18.977s -> 210px width) -->
+    <!-- Row 1: std::fs 1T -->
+    <text x="18" y="75" fill="#9CA3AF" font-family="IBM Plex Mono, Consolas, monospace" font-size="11.5">std::fs (1T)</text>
+    <rect x="114" y="62" width="210" height="18" rx="4" fill="#3B4252"/>
+    <text x="332" y="75" fill="#9CA3AF" font-family="IBM Plex Mono, Consolas, monospace" font-size="11">18.98s (1.00×)</text>
+
+    <!-- Row 2: Diskk 1T -->
+    <text x="18" y="109" fill="#CBD5E1" font-family="IBM Plex Mono, Consolas, monospace" font-size="11.5">Diskk (1T)</text>
+    <rect x="114" y="96" width="182" height="18" rx="4" fill="#334E7B"/>
+    <text x="304" y="109" fill="#CBD5E1" font-family="IBM Plex Mono, Consolas, monospace" font-size="11">16.44s (1.15×)</text>
+
+    <!-- Row 3: Diskk 2T -->
+    <text x="18" y="143" fill="#CBD5E1" font-family="IBM Plex Mono, Consolas, monospace" font-size="11.5">Diskk (2T)</text>
+    <rect x="114" y="130" width="108" height="18" rx="4" fill="#2563EB"/>
+    <text x="230" y="143" fill="#CBD5E1" font-family="IBM Plex Mono, Consolas, monospace" font-size="11">9.72s (1.95×)</text>
+
+    <!-- Row 4: Diskk 4T -->
+    <text x="18" y="177" fill="#CBD5E1" font-family="IBM Plex Mono, Consolas, monospace" font-size="11.5">Diskk (4T)</text>
+    <rect x="114" y="164" width="74" height="18" rx="4" fill="url(#blueSoft)"/>
+    <text x="196" y="177" fill="#CBD5E1" font-family="IBM Plex Mono, Consolas, monospace" font-size="11">6.70s (2.83×)</text>
+
+    <!-- Row 5: Diskk 8T -->
+    <text x="18" y="211" fill="#38BDF8" font-family="IBM Plex Mono, Consolas, monospace" font-size="11.5" font-weight="700">Diskk (8T)</text>
+    <rect x="114" y="198" width="61" height="18" rx="4" fill="url(#accentBar)"/>
+    <text x="183" y="211" fill="#38BDF8" font-family="IBM Plex Mono, Consolas, monospace" font-size="11" font-weight="700">5.49s (3.46× · 56.6k/s)</text>
+  </g>
+
+  <!-- Bottom Row: Layouts + Footprint -->
+  <g transform="translate(28, 434)">
+    <!-- Bottom Left: Chart Layout Compute -->
+    <rect x="0" y="0" width="444" height="138" rx="10" fill="#181C23" stroke="#2A2F38"/>
+    <text x="18" y="26" fill="#E6EDF3" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="14" font-weight="600">Chart Layout Compute (1280×800)</text>
+    <text x="18" y="43" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11.5">200-frame average · zero-copy labels borrowed from name arena</text>
+
+    <rect x="18" y="58" width="130" height="62" rx="7" fill="#12151B" stroke="#262B34"/>
+    <text x="30" y="77" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11" font-weight="600">SUNBURST</text>
+    <text x="30" y="99" fill="#38BDF8" font-family="IBM Plex Mono, Consolas, monospace" font-size="17" font-weight="700">1.1–1.8 µs</text>
+    <text x="30" y="113" fill="#6E7681" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="10">140–184 sectors</text>
+
+    <rect x="157" y="58" width="130" height="62" rx="7" fill="#12151B" stroke="#262B34"/>
+    <text x="169" y="77" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11" font-weight="600">ICICLE</text>
+    <text x="169" y="99" fill="#34D399" font-family="IBM Plex Mono, Consolas, monospace" font-size="17" font-weight="700">0.9–1.2 µs</text>
+    <text x="169" y="113" fill="#6E7681" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="10">126–151 bars</text>
+
+    <rect x="296" y="58" width="130" height="62" rx="7" fill="#12151B" stroke="#262B34"/>
+    <text x="308" y="77" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11" font-weight="600">TREEMAP</text>
+    <text x="308" y="99" fill="#FBBF24" font-family="IBM Plex Mono, Consolas, monospace" font-size="17" font-weight="700">8.6–18.3 µs</text>
+    <text x="308" y="113" fill="#6E7681" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="10">215–482 tiles</text>
+
+    <!-- Bottom Right: Architecture & Binary Footprint -->
+    <rect x="460" y="0" width="444" height="138" rx="10" fill="#181C23" stroke="#2A2F38"/>
+    <text x="478" y="26" fill="#E6EDF3" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="14" font-weight="600">Memory &amp; Binary Architecture</text>
+    <text x="478" y="43" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11.5">Designed to stay lean on massive NTFS &amp; APFS volumes</text>
+
+    <rect x="478" y="58" width="198" height="62" rx="7" fill="#12151B" stroke="#262B34"/>
+    <text x="490" y="77" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11" font-weight="600">STANDALONE BINARY</text>
+    <text x="490" y="99" fill="#E6EDF3" font-family="IBM Plex Mono, Consolas, monospace" font-size="17" font-weight="700">9.04 MiB</text>
+    <text x="490" y="113" fill="#6E7681" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="10">0 external DLLs · embedded fonts</text>
+
+    <rect x="688" y="58" width="198" height="62" rx="7" fill="#12151B" stroke="#262B34"/>
+    <text x="700" y="77" fill="#8B949E" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="11" font-weight="600">PRUNED TREE ARENA</text>
+    <text x="700" y="99" fill="#A78BFA" font-family="IBM Plex Mono, Consolas, monospace" font-size="17" font-weight="700">4.68 MB</text>
+    <text x="700" y="113" fill="#6E7681" font-family="IBM Plex Sans, Segoe UI, system-ui, sans-serif" font-size="10">104,159 dirs · C:\Windows</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="28" y="587" fill="#6E7681" font-family="IBM Plex Mono, Consolas, monospace" font-size="10.5">Reproduce: cargo run --release --example bench -- "C:\Program Files"</text>
+  <text x="932" y="587" text-anchor="end" fill="#6E7681" font-family="IBM Plex Mono, Consolas, monospace" font-size="10.5">Warm OS cache · Best of 3 runs · github.com/Klema4/diskk</text>
+</svg>

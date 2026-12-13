@@ -33,6 +33,36 @@
 
 ---
 
+## Benchmarks
+
+![Diskk Performance Benchmarks](assets/benchmarks.svg)
+
+> Measured in `--release` (`opt-level = 3`, `lto = "thin"`) on **Intel Core i9-12900K (24 logical CPUs)**, Windows 10/11, warm OS directory cache (best of 3 runs).
+
+### Scanner Throughput & Thread Scaling
+
+| Target Directory | Dataset Size | Baseline `std::fs` (1T) | Diskk (1T) | Diskk (2T) | Diskk (4T) | Diskk (8T) | Peak Throughput |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `C:\Program Files` | 46.37 GB · 96,372 files · 11,434 dirs | 1.537s | 1.561s (0.98×) | 0.764s (2.01×) | 0.537s (2.86×) | **0.383s (4.01×)** | **281,444 entries/s** |
+| `C:\Windows` | 44.66 GB · 206,423 files · 104,159 dirs | 18.977s | 16.442s (1.15×) | 9.718s (1.95×) | 6.697s (2.83×) | **5.485s (3.46×)** | **56,624 entries/s** |
+
+### Memory & Chart Layout Compute (`1280 × 800`, 200-frame avg)
+
+- **Compact Arena Footprint**: `48 B` per `DirNode` with zero-copy labels in a single contiguous UTF-8 buffer — `61.99 KB` (`5.55 B/scanned dir`) for `C:\Program Files`, and `4.68 MB` (`47.07 B/scanned dir`) for `C:\Windows`.
+- **Chart Layout Compute**:
+  - **Sunburst**: `1.1–1.8 µs` (`140–184` sectors)
+  - **Icicle**: `0.9–1.2 µs` (`126–151` bars)
+  - **Treemap**: `8.6–18.3 µs` (`215–482` tiles)
+- **Standalone Release Binary**: `9.04 MiB` (`diskk.exe`, zero external DLL dependencies, embedded IBM Plex Sans fonts and vector icons).
+
+Reproduce locally:
+
+```bash
+cargo run --release --example bench -- "C:\Program Files"
+```
+
+---
+
 ## Downloads & Installation
 
 Prebuilt binaries are available on the [Releases](https://github.com/Klema4/diskk/releases) page:
@@ -106,8 +136,16 @@ cargo test
 ```text
 diskk/
 ├── assets/
+│   ├── benchmarks.svg  # Benchmark infographic
+│   ├── diskk.desktop   # Freedesktop launcher for Linux
+│   ├── Diskk.icon/     # Apple Icon Composer Liquid Glass bundle
+│   ├── icon.ico        # Multi-resolution Windows icon
+│   ├── icon.png        # 1024x1024 master PNG icon
 │   └── fonts/          # Embedded IBM Plex Sans TTF weights
+├── examples/
+│   └── bench.rs        # Reproducible scanner, memory & chart benchmark
 ├── src/
+│   ├── lib.rs          # Crate root modules
 │   ├── main.rs         # GPUI application bootstrap, font & asset registration
 │   ├── app.rs          # Main UI, titlebar, panels, Settings, AI chat
 │   ├── theme.rs        # Dark/Light surface tokens and chart color palettes
