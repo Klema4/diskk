@@ -72,7 +72,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
-          if (-not $tag.StartsWith("v")) { $tag = "v0.1.0" }
+          if (-not $tag.StartsWith("v")) { $tag = "v0.2.0" }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $bin = "target/${{ matrix.target }}/release/diskk.exe"
           Copy-Item $bin "dist/diskk-$tag-windows-x86_64.exe"
@@ -83,7 +83,7 @@ jobs:
         shell: bash
         run: |
           TAG="${{ github.ref_name }}"
-          [[ "$TAG" == v* ]] || TAG="v0.1.0"
+          [[ "$TAG" == v* ]] || TAG="v0.2.0"
           mkdir -p dist staging
           cp "target/${{ matrix.target }}/release/diskk" staging/diskk
           cp assets/icon.png staging/diskk.png
@@ -92,12 +92,34 @@ jobs:
           chmod +x staging/diskk
           tar -czf "dist/diskk-${TAG}-${{ matrix.artifact_name }}.tar.gz" -C staging .
 
+          # Build portable Linux AppImage
+          APPDIR="Diskk.AppDir"
+          mkdir -p "$APPDIR/usr/bin" \
+                   "$APPDIR/usr/share/applications" \
+                   "$APPDIR/usr/share/icons/hicolor/512x512/apps"
+          cp "target/${{ matrix.target }}/release/diskk" "$APPDIR/usr/bin/diskk"
+          chmod +x "$APPDIR/usr/bin/diskk"
+          cp assets/diskk.desktop "$APPDIR/diskk.desktop"
+          cp assets/diskk.desktop "$APPDIR/usr/share/applications/diskk.desktop"
+          cp assets/icon.png "$APPDIR/diskk.png"
+          cp assets/icon.png "$APPDIR/.DirIcon"
+          cp assets/icon.png "$APPDIR/usr/share/icons/hicolor/512x512/apps/diskk.png"
+          printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/bin/diskk" "$@"\n' > "$APPDIR/AppRun"
+          chmod +x "$APPDIR/AppRun"
+
+          curl -fsSL -o appimagetool.AppImage \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x appimagetool.AppImage
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool.AppImage --no-appstream \
+            "$APPDIR" "dist/diskk-${TAG}-${{ matrix.artifact_name }}.AppImage"
+          chmod +x "dist/diskk-${TAG}-${{ matrix.artifact_name }}.AppImage"
+
       - name: Package macOS .app & .dmg
         if: runner.os == 'macOS'
         shell: bash
         run: |
           TAG="${{ github.ref_name }}"
-          [[ "$TAG" == v* ]] || TAG="v0.1.0"
+          [[ "$TAG" == v* ]] || TAG="v0.2.0"
           VERSION="${TAG#v}"
           RES="staging/Diskk.app/Contents/Resources"
           mkdir -p dist staging/Diskk.app/Contents/MacOS "$RES"

@@ -104,6 +104,7 @@ fn main() {
         ignore_reparse_points: true,
         thread_count: 8,
         max_store_depth: 7,
+        ..ScanOptions::default()
     };
     let warmup_tree = scan_directory(target.clone(), warmup_opts, Arc::new(ScanProgress::new()));
     let root = warmup_tree.root().expect("Target root missing");
@@ -140,6 +141,7 @@ fn main() {
                 ignore_reparse_points: true,
                 thread_count: threads,
                 max_store_depth: 7,
+                ..ScanOptions::default()
             };
             let t = Instant::now();
             let tree = scan_directory(target.clone(), opts, Arc::new(ScanProgress::new()));
@@ -176,6 +178,7 @@ fn main() {
             ignore_reparse_points: true,
             thread_count: 8,
             max_store_depth: 64,
+            ..ScanOptions::default()
         },
         Arc::new(ScanProgress::new()),
     );

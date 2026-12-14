@@ -10,7 +10,8 @@ use crate::charts::treemap::TreemapLayout;
 use crate::drives::{DriveInfo, list_drives};
 use crate::icons::{IconKind, icon};
 use crate::scanner::{
-    ProgressSnapshot, ScanOptions, ScanProgress, scan_directory, trim_working_set,
+    IgnorePreset, ProgressSnapshot, ScanProgress, ScannerConfig, is_path_like_ignore,
+    load_scanner_config, save_scanner_config, scan_directory, trim_working_set,
 };
 use crate::theme::{ChartMode, ColorStyle, ThemeMode, ZedTheme, sector_color};
 use crate::tree::{DirTree, NO_PARENT, format_bytes, format_count};
@@ -61,6 +62,7 @@ enum ActiveInput {
     AgentCommand,
     AgentArgs,
     CustomFont,
+    CustomIgnore,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,7 +114,7 @@ impl SettingsCategory {
             SettingsCategory::General => "General Settings",
             SettingsCategory::Appearance => "Theme, Palette & Labels",
             SettingsCategory::Graph => "Sunburst, Treemap & Icicle Layout",
-            SettingsCategory::Scanner => "Win32 Parallel Traversal & RAM Limits",
+            SettingsCategory::Scanner => "Parallel Traversal, Exclusions & RAM Limits",
             SettingsCategory::Ai => "Configure Agent Client Protocol (ACP) Chatbots",
             SettingsCategory::Controls => "Mouse & Navigation Bindings",
         }
@@ -155,7 +157,7 @@ pub struct DiskkApp {
     ui_font: String,
     draft_custom_font: String,
     sunburst_cfg: SunburstConfig,
-    ignore_reparse_points: bool,
+    scanner_cfg: ScannerConfig,
     show_left_panel: bool,
     left_tab: LeftPanelTab,
     show_right_panel: bool,
@@ -164,8 +166,6 @@ pub struct DiskkApp {
     show_settings: bool,
     settings_category: SettingsCategory,
     open_dropdown: Option<DropdownKind>,
-    max_store_depth: u16,
-    scanner_threads: usize,
     active_scan: Option<ActiveScan>,
     status_notice: Option<String>,
     // ACP AI Assistant state
@@ -186,6 +186,7 @@ pub struct DiskkApp {
     draft_agent_name: String,
     draft_agent_cmd: String,
     draft_agent_args: String,
+    draft_ignore_folder: String,
     cached_sunburst: Rc<RefCell<SunburstLayout>>,
     cached_treemap: Rc<RefCell<TreemapLayout>>,
     cached_icicle: Rc<RefCell<IcicleLayout>>,
@@ -214,7 +215,7 @@ impl DiskkApp {
             ui_font: "IBM Plex Sans".to_string(),
             draft_custom_font: String::new(),
             sunburst_cfg: SunburstConfig::default(),
-            ignore_reparse_points: true,
+            scanner_cfg: load_scanner_config(),
             show_left_panel: true,
             left_tab: LeftPanelTab::Drives,
             show_right_panel: true,
@@ -223,8 +224,6 @@ impl DiskkApp {
             show_settings: false,
             settings_category: SettingsCategory::General,
             open_dropdown: None,
-            max_store_depth: ScanOptions::default().max_store_depth,
-            scanner_threads: ScanOptions::default().thread_count,
             active_scan: None,
             status_notice: None,
             focus_handle: cx.focus_handle(),
@@ -243,6 +242,7 @@ impl DiskkApp {
             draft_agent_name: String::new(),
             draft_agent_cmd: String::new(),
             draft_agent_args: String::new(),
+            draft_ignore_folder: String::new(),
             cached_sunburst: Rc::new(RefCell::new(SunburstLayout::default())),
             cached_treemap: Rc::new(RefCell::new(TreemapLayout::default())),
             cached_icicle: Rc::new(RefCell::new(IcicleLayout::default())),
@@ -583,6 +583,126 @@ impl DiskkApp {
         }
     }
 
+    fn persist_scanner_config(&self) {
+        save_scanner_config(&self.scanner_cfg);
+    }
+
+    fn toggle_ignore_preset(&mut self, preset: IgnorePreset, cx: &mut Context<Self>) {
+        if let Some(pos) = self
+            .scanner_cfg
+            .enabled_presets
+            .iter()
+            .position(|&p| p == preset)
+        {
+            self.scanner_cfg.enabled_presets.remove(pos);
+        } else {
+            self.scanner_cfg.enabled_presets.push(preset);
+        }
+        self.persist_scanner_config();
+        if self.tree.is_some() {
+            self.status_notice = Some("Updated ignore presets (rescan to apply)".to_string());
+        }
+        cx.notify();
+    }
+
+    fn add_custom_ignore_entry(&mut self, raw: String, cx: &mut Context<Self>) -> bool {
+        let trimmed = raw.trim().trim_matches('"').to_string();
+        if trimmed.is_empty() {
+            self.status_notice = Some("Enter a folder name or path to ignore".to_string());
+            cx.notify();
+            return false;
+        }
+        let already_exists = self.scanner_cfg.custom_ignores.iter().any(|existing| {
+            if cfg!(windows) {
+                existing.eq_ignore_ascii_case(&trimmed)
+            } else {
+                existing == &trimmed
+            }
+        });
+        if already_exists {
+            self.status_notice = Some(format!("Already ignored: {}", trimmed));
+            cx.notify();
+            return false;
+        }
+        self.scanner_cfg.custom_ignores.push(trimmed.clone());
+        self.persist_scanner_config();
+        self.status_notice = Some(format!(
+            "Added ignored folder: {}{}",
+            trimmed,
+            if self.tree.is_some() {
+                " (rescan to apply)"
+            } else {
+                ""
+            }
+        ));
+        cx.notify();
+        true
+    }
+
+    fn add_custom_ignore_from_draft(&mut self, cx: &mut Context<Self>) {
+        let raw = self.draft_ignore_folder.clone();
+        if self.add_custom_ignore_entry(raw, cx) {
+            self.draft_ignore_folder.clear();
+            cx.notify();
+        }
+    }
+
+    fn remove_custom_ignore(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if idx < self.scanner_cfg.custom_ignores.len() {
+            let removed = self.scanner_cfg.custom_ignores.remove(idx);
+            self.persist_scanner_config();
+            self.status_notice = Some(format!(
+                "Removed ignore rule: {}{}",
+                removed,
+                if self.tree.is_some() {
+                    " (rescan to apply)"
+                } else {
+                    ""
+                }
+            ));
+            cx.notify();
+        }
+    }
+
+    fn pick_custom_ignore_folder(&mut self, cx: &mut Context<Self>) {
+        let initial = self
+            .tree
+            .as_ref()
+            .map(|t| t.root_path.clone())
+            .unwrap_or_else(|| {
+                #[cfg(windows)]
+                {
+                    PathBuf::from("C:\\")
+                }
+                #[cfg(not(windows))]
+                {
+                    std::env::var_os("HOME")
+                        .map(PathBuf::from)
+                        .unwrap_or_else(|| PathBuf::from("/"))
+                }
+            });
+
+        cx.spawn(async move |this, cx| {
+            let picked = cx
+                .background_executor()
+                .spawn(async move {
+                    rfd::FileDialog::new()
+                        .set_directory(&initial)
+                        .set_title("Select folder to ignore")
+                        .pick_folder()
+                })
+                .await;
+
+            if let Some(folder) = picked {
+                let _ = this.update(cx, |app, cx| {
+                    let s = folder.to_string_lossy().into_owned();
+                    app.add_custom_ignore_entry(s, cx);
+                });
+            }
+        })
+        .detach();
+    }
+
     fn handle_key_down(&mut self, ev: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let key = ev.keystroke.key.as_str();
         let mods = ev.keystroke.modifiers;
@@ -627,6 +747,7 @@ impl DiskkApp {
                         ActiveInput::AgentCommand => &mut self.draft_agent_cmd,
                         ActiveInput::AgentArgs => &mut self.draft_agent_args,
                         ActiveInput::CustomFont => &mut self.draft_custom_font,
+                        ActiveInput::CustomIgnore => &mut self.draft_ignore_folder,
                         ActiveInput::None => return,
                     };
                     target.push_str(&text);
@@ -643,6 +764,7 @@ impl DiskkApp {
                 ActiveInput::AgentCommand => &mut self.draft_agent_cmd,
                 ActiveInput::AgentArgs => &mut self.draft_agent_args,
                 ActiveInput::CustomFont => &mut self.draft_custom_font,
+                ActiveInput::CustomIgnore => &mut self.draft_ignore_folder,
                 ActiveInput::None => return,
             };
             target.pop();
@@ -672,6 +794,9 @@ impl DiskkApp {
                         cx.notify();
                     }
                 }
+                ActiveInput::CustomIgnore => {
+                    self.add_custom_ignore_from_draft(cx);
+                }
                 ActiveInput::None => {}
             }
             return;
@@ -686,6 +811,7 @@ impl DiskkApp {
                         ActiveInput::AgentCommand => &mut self.draft_agent_cmd,
                         ActiveInput::AgentArgs => &mut self.draft_agent_args,
                         ActiveInput::CustomFont => &mut self.draft_custom_font,
+                        ActiveInput::CustomIgnore => &mut self.draft_ignore_folder,
                         ActiveInput::None => return,
                     };
                     target.push_str(ch);
@@ -732,11 +858,7 @@ impl DiskkApp {
         let result_slot: Arc<Mutex<Option<DirTree>>> = Arc::new(Mutex::new(None));
         let result_worker = Arc::clone(&result_slot);
 
-        let options = ScanOptions {
-            ignore_reparse_points: self.ignore_reparse_points,
-            thread_count: self.scanner_threads,
-            max_store_depth: self.max_store_depth,
-        };
+        let options = self.scanner_cfg.to_scan_options();
         let scan_path = path.clone();
 
         std::thread::spawn(move || {
@@ -980,6 +1102,35 @@ impl DiskkApp {
                 self.status_notice = Some(format!("Delete failed: {}", e));
             }
         }
+        cx.notify();
+    }
+
+    fn ignore_node(&mut self, node_id: u32, cx: &mut Context<Self>) {
+        if node_id == 0 {
+            self.status_notice = Some("Cannot ignore the scan root folder".to_string());
+            self.context_menu = None;
+            cx.notify();
+            return;
+        }
+        let Some(tree_arc) = self.tree.clone() else {
+            return;
+        };
+        let path = tree_arc.full_path(node_id);
+        let path_str = path.to_string_lossy().into_owned();
+        self.context_menu = None;
+
+        self.add_custom_ignore_entry(path_str.clone(), cx);
+
+        let mut updated = (*tree_arc).clone();
+        let parent_id = updated.node(node_id).map(|n| n.parent).unwrap_or(0);
+        updated.remove_node(node_id);
+        updated.free_space = tree_arc.free_space;
+        if updated.is_descendant_of(self.focus_id, node_id) {
+            self.focus_id = if parent_id == NO_PARENT { 0 } else { parent_id };
+        }
+        self.tree = Some(Arc::new(updated));
+        self.hovered = None;
+        self.status_notice = Some(format!("Ignored folder: {}", path.display()));
         cx.notify();
     }
 
@@ -3008,7 +3159,7 @@ impl DiskkApp {
             let mx: f32 = menu.position_local.x.into();
             let my: f32 = menu.position_local.y.into();
             let left = mx.min((cw - 166.0).max(6.0));
-            let top = my.min((ch - 116.0).max(6.0));
+            let top = my.min((ch - 140.0).max(6.0));
 
             let title = self
                 .tree
@@ -3082,6 +3233,15 @@ impl DiskkApp {
                         &theme,
                         cx.listener(move |this, _ev, _window, cx| {
                             this.copy_node_path(nid, cx);
+                        }),
+                    ))
+                    .child(self.menu_item(
+                        "ctx-ignore",
+                        "Ignore Folder",
+                        theme.text_secondary,
+                        &theme,
+                        cx.listener(move |this, _ev, _window, cx| {
+                            this.ignore_node(nid, cx);
                         }),
                     ))
                     .child(div().h(px(1.0)).my(px(1.0)).bg(theme.border_subtle))
@@ -4219,10 +4379,12 @@ impl DiskkApp {
                     .child(self.checkbox_row(
                         "opt-reparse",
                         "Ignore symlinks",
-                        self.ignore_reparse_points,
+                        self.scanner_cfg.ignore_reparse_points,
                         theme,
                         cx.listener(|this, _ev, _window, cx| {
-                            this.ignore_reparse_points = !this.ignore_reparse_points;
+                            this.scanner_cfg.ignore_reparse_points =
+                                !this.scanner_cfg.ignore_reparse_points;
+                            this.persist_scanner_config();
                             cx.notify();
                         }),
                     )),
@@ -4833,18 +4995,58 @@ impl DiskkApp {
                 rows = rows
                     .child(self.settings_row(
                         "Ignore Symlinks & Junctions",
-                        "Skip Win32 reparse points to prevent infinite loops and double counting.",
+                        "Skip symlinks and Win32 reparse points to prevent infinite loops and double counting.",
                         theme,
                         self.zed_switch(
                             "set-reparse",
-                            self.ignore_reparse_points,
+                            self.scanner_cfg.ignore_reparse_points,
                             theme,
                             cx.listener(|this, _ev, _window, cx| {
-                                this.ignore_reparse_points = !this.ignore_reparse_points;
+                                this.scanner_cfg.ignore_reparse_points =
+                                    !this.scanner_cfg.ignore_reparse_points;
+                                this.persist_scanner_config();
                                 cx.notify();
                             }),
                         ),
                     ))
+                    .child(self.settings_row(
+                        "Stay on Same Filesystem",
+                        "Skip kernel pseudo-filesystems (/proc, /sys, /dev) and separate mounted volumes on Linux & macOS.",
+                        theme,
+                        self.zed_switch(
+                            "set-same-fs",
+                            self.scanner_cfg.stay_on_same_filesystem,
+                            theme,
+                            cx.listener(|this, _ev, _window, cx| {
+                                this.scanner_cfg.stay_on_same_filesystem =
+                                    !this.scanner_cfg.stay_on_same_filesystem;
+                                this.persist_scanner_config();
+                                cx.notify();
+                            }),
+                        ),
+                    ));
+
+                #[cfg(unix)]
+                {
+                    rows = rows.child(self.settings_row(
+                        "Use Apparent File Size",
+                        "Measure logical st_size instead of allocated disk blocks (off keeps sparse files like Docker.raw accurate).",
+                        theme,
+                        self.zed_switch(
+                            "set-apparent-size",
+                            self.scanner_cfg.use_apparent_size,
+                            theme,
+                            cx.listener(|this, _ev, _window, cx| {
+                                this.scanner_cfg.use_apparent_size =
+                                    !this.scanner_cfg.use_apparent_size;
+                                this.persist_scanner_config();
+                                cx.notify();
+                            }),
+                        ),
+                    ));
+                }
+
+                rows = rows
                     .child(self.settings_row(
                         "Max Stored Tree Depth",
                         "Deeper folders are still scanned for exact totals but rolled up to save RAM (4–12).",
@@ -4852,17 +5054,19 @@ impl DiskkApp {
                         self.zed_stepper(
                             "set-store-depth-dec",
                             "set-store-depth-inc",
-                            self.max_store_depth.to_string(),
+                            self.scanner_cfg.max_store_depth.to_string(),
                             theme,
                             cx.listener(|this, _ev, _window, cx| {
-                                if this.max_store_depth > 4 {
-                                    this.max_store_depth -= 1;
+                                if this.scanner_cfg.max_store_depth > 4 {
+                                    this.scanner_cfg.max_store_depth -= 1;
+                                    this.persist_scanner_config();
                                     cx.notify();
                                 }
                             }),
                             cx.listener(|this, _ev, _window, cx| {
-                                if this.max_store_depth < 12 {
-                                    this.max_store_depth += 1;
+                                if this.scanner_cfg.max_store_depth < 12 {
+                                    this.scanner_cfg.max_store_depth += 1;
+                                    this.persist_scanner_config();
                                     cx.notify();
                                 }
                             }),
@@ -4870,22 +5074,24 @@ impl DiskkApp {
                     ))
                     .child(self.settings_row(
                         "Parallel Worker Threads",
-                        "Number of Win32 FindFirstFileExW threads used during scanning (1–16).",
+                        "Number of parallel directory scanner threads used during scanning (1–16).",
                         theme,
                         self.zed_stepper(
                             "set-threads-dec",
                             "set-threads-inc",
-                            self.scanner_threads.to_string(),
+                            self.scanner_cfg.thread_count.to_string(),
                             theme,
                             cx.listener(|this, _ev, _window, cx| {
-                                if this.scanner_threads > 1 {
-                                    this.scanner_threads -= 1;
+                                if this.scanner_cfg.thread_count > 1 {
+                                    this.scanner_cfg.thread_count -= 1;
+                                    this.persist_scanner_config();
                                     cx.notify();
                                 }
                             }),
                             cx.listener(|this, _ev, _window, cx| {
-                                if this.scanner_threads < 16 {
-                                    this.scanner_threads += 1;
+                                if this.scanner_cfg.thread_count < 16 {
+                                    this.scanner_cfg.thread_count += 1;
+                                    this.persist_scanner_config();
                                     cx.notify();
                                 }
                             }),
@@ -4905,7 +5111,201 @@ impl DiskkApp {
                                 cx.notify();
                             }),
                         ),
+                    ))
+                    .child(
+                        div()
+                            .w_full()
+                            .pt(px(14.0))
+                            .pb(px(4.0))
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .text_size(px(13.5))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(theme.text_primary)
+                                    .child("Folder Ignore Presets"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(theme.text_muted)
+                                    .child("Enable presets to skip common caches, dependencies, or container data during scans."),
+                            ),
+                    );
+
+                for preset in IgnorePreset::ALL {
+                    let enabled = self.scanner_cfg.enabled_presets.contains(&preset);
+                    rows = rows.child(self.settings_row(
+                        preset.label(),
+                        preset.description(),
+                        theme,
+                        self.zed_switch(
+                            preset.id(),
+                            enabled,
+                            theme,
+                            cx.listener(move |this, _ev, _window, cx| {
+                                this.toggle_ignore_preset(preset, cx);
+                            }),
+                        ),
                     ));
+                }
+
+                // Custom Ignored Folders section
+                let mut custom_list = div()
+                    .w_full()
+                    .pt(px(14.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .text_size(px(13.5))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(theme.text_primary)
+                                    .child("Custom Ignored Folders"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(theme.text_muted)
+                                    .child("Add a folder name (e.g. backups) or full path, browse for a folder, or right-click any folder in a chart."),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(div().flex_1().child(self.settings_text_field(
+                                "draft-ignore-folder",
+                                "Folder name or full path…",
+                                &self.draft_ignore_folder,
+                                self.active_input == ActiveInput::CustomIgnore,
+                                theme,
+                                cx.listener(|this, _ev, window, cx| {
+                                    this.active_input = ActiveInput::CustomIgnore;
+                                    window.focus(&this.focus_handle);
+                                    cx.notify();
+                                }),
+                            )))
+                            .child(
+                                div()
+                                    .id("btn-add-custom-ignore")
+                                    .h(px(24.0))
+                                    .px(px(10.0))
+                                    .rounded(px(3.0))
+                                    .cursor_pointer()
+                                    .bg(theme.accent)
+                                    .flex()
+                                    .items_center()
+                                    .text_size(px(12.0))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(0xffffff))
+                                    .on_click(cx.listener(|this, _ev, _window, cx| {
+                                        this.add_custom_ignore_from_draft(cx);
+                                    }))
+                                    .child("Add"),
+                            )
+                            .child(self.zed_button(
+                                "btn-browse-custom-ignore",
+                                "Browse…",
+                                theme,
+                                cx.listener(|this, _ev, _window, cx| {
+                                    this.pick_custom_ignore_folder(cx);
+                                }),
+                            )),
+                    );
+
+                if self.scanner_cfg.custom_ignores.is_empty() {
+                    custom_list = custom_list.child(
+                        div()
+                            .py(px(6.0))
+                            .text_size(px(12.0))
+                            .text_color(theme.text_muted)
+                            .child("No custom ignored folders yet."),
+                    );
+                } else {
+                    for (idx, entry) in self.scanner_cfg.custom_ignores.iter().enumerate() {
+                        let kind_tag = if is_path_like_ignore(entry) {
+                            "Path"
+                        } else {
+                            "Name"
+                        };
+                        custom_list = custom_list.child(
+                            div()
+                                .w_full()
+                                .px(px(8.0))
+                                .py(px(5.0))
+                                .rounded(px(3.0))
+                                .bg(theme.bg_panel)
+                                .border_1()
+                                .border_color(theme.border_subtle)
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(8.0))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(6.0))
+                                        .overflow_x_hidden()
+                                        .child(
+                                            div()
+                                                .px(px(5.0))
+                                                .py(px(1.0))
+                                                .rounded(px(2.5))
+                                                .bg(theme.bg_elevated)
+                                                .border_1()
+                                                .border_color(theme.border_subtle)
+                                                .text_size(px(10.5))
+                                                .text_color(theme.text_muted)
+                                                .child(kind_tag),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(12.0))
+                                                .text_color(theme.text_primary)
+                                                .child(entry.clone()),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .id(SharedString::from(format!("del-ignore-{}", idx)))
+                                        .h(px(18.0))
+                                        .px(px(6.0))
+                                        .rounded(px(3.0))
+                                        .cursor_pointer()
+                                        .bg(theme.bg_elevated)
+                                        .border_1()
+                                        .border_color(theme.border)
+                                        .hover(|s| {
+                                            s.bg(theme.danger).text_color(rgb(0xffffff))
+                                        })
+                                        .flex()
+                                        .items_center()
+                                        .text_size(px(11.5))
+                                        .text_color(theme.danger)
+                                        .on_click(cx.listener(move |this, _ev, _window, cx| {
+                                            this.remove_custom_ignore(idx, cx);
+                                        }))
+                                        .child("Remove"),
+                                ),
+                        );
+                    }
+                }
+
+                rows = rows.child(custom_list);
             }
             SettingsCategory::Ai => {
                 // Master enable switch (AI is OFF by default!)
@@ -5337,14 +5737,12 @@ impl DiskkApp {
                                                 "Reset Defaults",
                                                 theme,
                                                 cx.listener(|this, _ev, _window, cx| {
-                                                    let def_scan = ScanOptions::default();
                                                     this.sunburst_cfg = SunburstConfig::default();
                                                     this.theme_mode = ThemeMode::Dark;
                                                     this.color_style = ColorStyle::Rainbow;
                                                     this.ui_font = "IBM Plex Sans".to_string();
-                                                    this.ignore_reparse_points = true;
-                                                    this.max_store_depth = def_scan.max_store_depth;
-                                                    this.scanner_threads = def_scan.thread_count;
+                                                    this.scanner_cfg = ScannerConfig::default();
+                                                    this.persist_scanner_config();
                                                     this.status_notice =
                                                         Some("Settings reset to defaults".to_string());
                                                     cx.notify();

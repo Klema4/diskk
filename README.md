@@ -22,7 +22,8 @@
   - Drag with left or middle mouse button to pan freely in any direction; scroll wheel zooms sharply (40%–600%) with vector re-tessellation; middle-click resets view.
 - **High-Speed, Low-Memory Parallel Scanner**
   - **Windows**: native Win32 `FindFirstFileExW` with `FindExInfoBasic` and `FIND_FIRST_EX_LARGE_FETCH`, extended-length `\\?\` path support, and zero extra `stat` syscalls per file.
-  - **Linux & macOS**: work-stealing parallel traversal + `statvfs` volume discovery (`/proc/mounts` on Linux, `/Volumes` on macOS).
+  - **Linux & macOS**: work-stealing parallel traversal, virtual/cross-filesystem exclusion (`/proc`, `/sys`, `/dev`, APFS firmlink protection), allocated disk-block sizing (accurate sparse files like `Docker.raw`), and `statvfs` volume discovery (`/proc/mounts` on Linux, `/Volumes` on macOS).
+  - **Folder Exclusion Rules**: preset ignore filters (`node_modules`, `.git`, `target`, caches, containers) plus custom folder paths/names and right-click **Ignore Folder** in **Settings → Scanner & Memory**.
   - **Ultra-Compact Memory Layout**: 48-byte `DirNode` in a flat Compressed Sparse Row (CSR) arena + single contiguous UTF-8 name buffer + HDGraph-style deep-subtree rollup & sub-pixel pruning.
 - **Compact Native GPU UI**
   - Integrated client-side titlebar with menu bar (`Diskk`, `File`, `View`, `Go`, `Help`) and native window controls.
@@ -99,7 +100,7 @@ Prebuilt binaries are available on the [Releases](https://github.com/Klema4/disk
   >   ```bash
   >   xattr -cr /Applications/Diskk.app
   >   ```
-- **Linux (`x86_64`)**: Extract the `.tar.gz` archive and run `./diskk`.
+- **Linux (`x86_64`)**: Download the portable `.AppImage` (`chmod +x diskk-*-linux-x86_64.AppImage && ./diskk-*-linux-x86_64.AppImage`) or extract the `.tar.gz` archive and run `./diskk`.
 
 ---
 

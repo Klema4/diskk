@@ -1,6 +1,8 @@
 use crate::drives::query_drive_space;
 use crate::tree::{DirNode, DirTree, NO_PARENT};
 use crossbeam_deque::{Injector, Steal, Stealer, Worker};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 #[cfg(windows)]
 use std::path::Path;
 use std::path::PathBuf;
@@ -8,13 +10,209 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum IgnorePreset {
+    JsDependencies,
+    BuildAndVcs,
+    OsAndAppCaches,
+    ContainersAndVms,
+}
+
+impl IgnorePreset {
+    pub const ALL: [IgnorePreset; 4] = [
+        IgnorePreset::JsDependencies,
+        IgnorePreset::BuildAndVcs,
+        IgnorePreset::OsAndAppCaches,
+        IgnorePreset::ContainersAndVms,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            IgnorePreset::JsDependencies => "js-deps",
+            IgnorePreset::BuildAndVcs => "build-vcs",
+            IgnorePreset::OsAndAppCaches => "os-caches",
+            IgnorePreset::ContainersAndVms => "containers-vms",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            IgnorePreset::JsDependencies => "JS & Python Dependencies",
+            IgnorePreset::BuildAndVcs => "Build & VCS Artifacts",
+            IgnorePreset::OsAndAppCaches => "OS Caches & Trash",
+            IgnorePreset::ContainersAndVms => "Containers & VM Storage",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            IgnorePreset::JsDependencies => {
+                "Skip node_modules, .venv, venv, .pnpm-store, .yarn, and .npm."
+            }
+            IgnorePreset::BuildAndVcs => {
+                "Skip .git, target, __pycache__, .gradle, .next, .nuxt, .mypy_cache, and .pytest_cache."
+            }
+            IgnorePreset::OsAndAppCaches => {
+                "Skip .cache, Caches, CachedData, CrashDumps, .Trash, $RECYCLE.BIN, and System Volume Information."
+            }
+            IgnorePreset::ContainersAndVms => {
+                "Skip .docker, com.docker.docker, .orbstack, VirtualBox VMs, and .vagrant."
+            }
+        }
+    }
+
+    pub fn folder_names(self) -> &'static [&'static str] {
+        match self {
+            IgnorePreset::JsDependencies => {
+                &["node_modules", ".venv", "venv", ".pnpm-store", ".yarn", ".npm"]
+            }
+            IgnorePreset::BuildAndVcs => &[
+                ".git",
+                "target",
+                "__pycache__",
+                ".gradle",
+                ".next",
+                ".nuxt",
+                ".mypy_cache",
+                ".pytest_cache",
+                ".tox",
+            ],
+            IgnorePreset::OsAndAppCaches => &[
+                ".cache",
+                "Caches",
+                "CachedData",
+                "CrashDumps",
+                ".Trash",
+                "$RECYCLE.BIN",
+                "System Volume Information",
+            ],
+            IgnorePreset::ContainersAndVms => &[
+                ".docker",
+                "com.docker.docker",
+                ".orbstack",
+                "VirtualBox VMs",
+                ".vagrant",
+            ],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ScannerConfig {
+    pub ignore_reparse_points: bool,
+    pub stay_on_same_filesystem: bool,
+    pub use_apparent_size: bool,
+    pub max_store_depth: u16,
+    pub thread_count: usize,
+    pub enabled_presets: Vec<IgnorePreset>,
+    pub custom_ignores: Vec<String>,
+}
+
+impl Default for ScannerConfig {
+    fn default() -> Self {
+        let def = ScanOptions::default();
+        Self {
+            ignore_reparse_points: def.ignore_reparse_points,
+            stay_on_same_filesystem: def.stay_on_same_filesystem,
+            use_apparent_size: def.use_apparent_size,
+            max_store_depth: def.max_store_depth,
+            thread_count: def.thread_count,
+            enabled_presets: Vec::new(),
+            custom_ignores: Vec::new(),
+        }
+    }
+}
+
+pub fn is_path_like_ignore(entry: &str) -> bool {
+    entry.contains('/') || entry.contains('\\') || entry.contains(':')
+}
+
+impl ScannerConfig {
+    pub fn to_scan_options(&self) -> ScanOptions {
+        let mut ignored_names = Vec::new();
+        let mut ignored_paths = Vec::new();
+
+        for preset in &self.enabled_presets {
+            for &name in preset.folder_names() {
+                ignored_names.push(name.to_string());
+            }
+        }
+        for raw in &self.custom_ignores {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if is_path_like_ignore(trimmed) {
+                ignored_paths.push(PathBuf::from(trimmed));
+            } else {
+                ignored_names.push(trimmed.to_string());
+            }
+        }
+
+        ScanOptions {
+            ignore_reparse_points: self.ignore_reparse_points,
+            stay_on_same_filesystem: self.stay_on_same_filesystem,
+            use_apparent_size: self.use_apparent_size,
+            thread_count: self.thread_count,
+            max_store_depth: self.max_store_depth,
+            ignored_names,
+            ignored_paths,
+        }
+    }
+}
+
+fn scanner_config_path() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let base = std::env::var_os("APPDATA").map(PathBuf::from);
+    #[cfg(not(windows))]
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
+
+    base.map(|b| b.join("diskk").join("scanner.json"))
+}
+
+pub fn load_scanner_config() -> ScannerConfig {
+    if let Some(path) = scanner_config_path() {
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            if let Ok(mut cfg) = serde_json::from_str::<ScannerConfig>(&raw) {
+                cfg.max_store_depth = cfg.max_store_depth.clamp(4, 12);
+                cfg.thread_count = cfg.thread_count.clamp(1, 16);
+                return cfg;
+            }
+        }
+    }
+    ScannerConfig::default()
+}
+
+pub fn save_scanner_config(cfg: &ScannerConfig) {
+    if let Some(path) = scanner_config_path() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(json_str) = serde_json::to_string_pretty(cfg) {
+            let _ = std::fs::write(&path, json_str);
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ScanOptions {
     pub ignore_reparse_points: bool,
+    /// On Unix, stay on the same filesystem (`st_dev`) and skip kernel/virtual filesystems (`/proc`, `/sys`, `/dev`, etc.).
+    pub stay_on_same_filesystem: bool,
+    /// On Unix, measure logical `st_size` instead of allocated disk blocks (`st_blocks * 512`).
+    pub use_apparent_size: bool,
     pub thread_count: usize,
     /// Maximum directory depth to keep individual nodes in RAM (deeper dirs are still
     /// scanned for 100% exact sizes and rolled up into their ancestor, like HDGraph's CalculMaxDepth).
     pub max_store_depth: u16,
+    /// Folder names (exact component match, case-insensitive on Windows) to skip during scanning.
+    pub ignored_names: Vec<String>,
+    /// Full folder paths to skip during scanning.
+    pub ignored_paths: Vec<PathBuf>,
 }
 
 impl Default for ScanOptions {
@@ -25,9 +223,188 @@ impl Default for ScanOptions {
         // Cap worker threads at 8 to avoid NTFS lock contention & OS scheduler thrashing
         Self {
             ignore_reparse_points: true,
+            stay_on_same_filesystem: true,
+            use_apparent_size: false,
             thread_count: cores.clamp(2, 8),
             max_store_depth: 7,
+            ignored_names: Vec::new(),
+            ignored_paths: Vec::new(),
         }
+    }
+}
+
+struct IgnoreFilter {
+    has_user_rules: bool,
+    #[cfg(windows)]
+    ignored_names_lower: HashSet<String>,
+    #[cfg(windows)]
+    ignored_paths_lower: HashSet<String>,
+    #[cfg(not(windows))]
+    ignored_names: HashSet<String>,
+    #[cfg(not(windows))]
+    ignored_paths: HashSet<PathBuf>,
+    #[cfg(not(windows))]
+    virtual_mounts: HashSet<PathBuf>,
+    #[cfg(not(windows))]
+    allowed_devs: Vec<u64>,
+    #[cfg(not(windows))]
+    use_apparent_size: bool,
+}
+
+impl IgnoreFilter {
+    fn new(root_path: &std::path::Path, options: &ScanOptions) -> Self {
+        #[cfg(windows)]
+        {
+            let _ = root_path;
+            let ignored_names_lower: HashSet<String> = options
+                .ignored_names
+                .iter()
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect();
+            let ignored_paths_lower: HashSet<String> = options
+                .ignored_paths
+                .iter()
+                .map(|p| normalize_win_path_lower(p))
+                .filter(|s| !s.is_empty())
+                .collect();
+            let has_user_rules =
+                !ignored_names_lower.is_empty() || !ignored_paths_lower.is_empty();
+            Self {
+                has_user_rules,
+                ignored_names_lower,
+                ignored_paths_lower,
+            }
+        }
+
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::MetadataExt;
+
+            let ignored_names: HashSet<String> = options
+                .ignored_names
+                .iter()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            let ignored_paths: HashSet<PathBuf> = options
+                .ignored_paths
+                .iter()
+                .map(|p| normalize_unix_path(p))
+                .collect();
+
+            let mut virtual_mounts: HashSet<PathBuf> = HashSet::new();
+            #[cfg(target_os = "macos")]
+            {
+                if root_path != std::path::Path::new("/dev") {
+                    virtual_mounts.insert(PathBuf::from("/dev"));
+                }
+                // On macOS Catalina+, `/System/Volumes/Data` is exposed at `/` via firmlinks
+                // (`/Users`, `/Applications`, `/Library`, etc.); scanning it alongside `/`
+                // double-counts the entire user disk.
+                if root_path == std::path::Path::new("/") {
+                    virtual_mounts.insert(PathBuf::from("/System/Volumes/Data"));
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                for fixed in ["/proc", "/sys", "/dev"] {
+                    let fp = std::path::Path::new(fixed);
+                    if root_path != fp && !root_path.starts_with(fp) {
+                        virtual_mounts.insert(fp.to_path_buf());
+                    }
+                }
+                const VIRTUAL_FS_TYPES: &[&str] = &[
+                    "proc",
+                    "sysfs",
+                    "devtmpfs",
+                    "devpts",
+                    "cgroup",
+                    "cgroup2",
+                    "securityfs",
+                    "debugfs",
+                    "tracefs",
+                    "pstore",
+                    "efivarfs",
+                    "bpf",
+                    "configfs",
+                    "fusectl",
+                    "hugetlbfs",
+                    "mqueue",
+                    "binfmt_misc",
+                    "autofs",
+                    "rpc_pipefs",
+                    "nfsd",
+                    "nsfs",
+                    "ramfs",
+                    "selinuxfs",
+                    "fuse.gvfsd-fuse",
+                    "fuse.portal",
+                    "overlay",
+                    "squashfs",
+                ];
+                if let Ok(mounts) = std::fs::read_to_string("/proc/mounts") {
+                    for line in mounts.lines() {
+                        let mut parts = line.split_whitespace();
+                        let Some(_dev) = parts.next() else { continue };
+                        let Some(mount_raw) = parts.next() else { continue };
+                        let Some(fs_type) = parts.next() else { continue };
+                        if VIRTUAL_FS_TYPES.contains(&fs_type) {
+                            let mount = PathBuf::from(mount_raw.replace("\\040", " "));
+                            if mount.as_path() != root_path && !root_path.starts_with(&mount) {
+                                virtual_mounts.insert(mount);
+                            }
+                        }
+                    }
+                }
+            }
+
+            let mut allowed_devs = Vec::new();
+            if options.stay_on_same_filesystem {
+                if let Ok(meta) = std::fs::symlink_metadata(root_path) {
+                    allowed_devs.push(meta.dev());
+                }
+                #[cfg(target_os = "macos")]
+                if root_path == std::path::Path::new("/") {
+                    if let Ok(data_meta) = std::fs::symlink_metadata("/System/Volumes/Data") {
+                        let d = data_meta.dev();
+                        if !allowed_devs.contains(&d) {
+                            allowed_devs.push(d);
+                        }
+                    }
+                }
+            }
+
+            let has_user_rules = !ignored_names.is_empty() || !ignored_paths.is_empty();
+            Self {
+                has_user_rules,
+                ignored_names,
+                ignored_paths,
+                virtual_mounts,
+                allowed_devs,
+                use_apparent_size: options.use_apparent_size,
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn normalize_win_path_lower(path: &Path) -> String {
+    let replaced = path.to_string_lossy().replace('/', "\\");
+    let wide = to_extended_utf16(Path::new(&replaced));
+    display_from_extended_utf16(&wide)
+        .trim_end_matches('\\')
+        .to_lowercase()
+}
+
+#[cfg(not(windows))]
+fn normalize_unix_path(path: &std::path::Path) -> PathBuf {
+    let raw = path.to_string_lossy();
+    let trimmed = raw.trim_end_matches('/');
+    if trimmed.is_empty() {
+        PathBuf::from("/")
+    } else {
+        PathBuf::from(trimmed)
     }
 }
 
@@ -145,6 +522,7 @@ pub fn scan_directory(
     let injector: Arc<Injector<ScanTask>> = Arc::new(Injector::new());
     let next_id = Arc::new(AtomicU32::new(1));
     let active_tasks = Arc::new(AtomicUsize::new(1));
+    let filter = Arc::new(IgnoreFilter::new(&root_path, &options));
 
     #[cfg(windows)]
     let initial_task = ScanTask {
@@ -183,6 +561,7 @@ pub fn scan_directory(
         let next_id = Arc::clone(&next_id);
         let active_tasks = Arc::clone(&active_tasks);
         let progress = Arc::clone(&progress);
+        let filter = Arc::clone(&filter);
         let ignore_reparse = options.ignore_reparse_points;
         let max_store_depth = options.max_store_depth;
 
@@ -226,6 +605,7 @@ pub fn scan_directory(
                     task,
                     ignore_reparse,
                     max_store_depth,
+                    &filter,
                     &local,
                     &next_id,
                     &active_tasks,
@@ -238,6 +618,7 @@ pub fn scan_directory(
                     task,
                     ignore_reparse,
                     max_store_depth,
+                    &filter,
                     &local,
                     &next_id,
                     &active_tasks,
@@ -334,6 +715,7 @@ fn scan_single_dir_win32(
     task: ScanTask,
     ignore_reparse: bool,
     max_store_depth: u16,
+    filter: &IgnoreFilter,
     local: &Worker<ScanTask>,
     next_id: &AtomicU32,
     active_tasks: &AtomicUsize,
@@ -351,7 +733,7 @@ fn scan_single_dir_win32(
     // allocating DirRecords or UTF-8 folder names (HDGraph CalculMaxDepth optimization).
     if task.depth >= max_store_depth {
         let (bytes, files, dirs) =
-            sum_subtree_win32(task.wide_path, ignore_reparse, progress, pattern_buf);
+            sum_subtree_win32(task.wide_path, ignore_reparse, filter, progress, pattern_buf);
         return DirRecord {
             id: task.id,
             parent: task.parent,
@@ -430,15 +812,17 @@ fn scan_single_dir_win32(
                 child_wide.extend_from_slice(name_slice);
 
                 let child_name = String::from_utf16_lossy(name_slice).into_boxed_str();
-                let child_id = next_id.fetch_add(1, Ordering::Relaxed);
+                if !filter.should_skip_win32(&child_name, &child_wide) {
+                    let child_id = next_id.fetch_add(1, Ordering::Relaxed);
 
-                subdirs.push(ScanTask {
-                    id: child_id,
-                    parent: task.id,
-                    depth: task.depth.saturating_add(1),
-                    wide_path: child_wide,
-                    name: child_name,
-                });
+                    subdirs.push(ScanTask {
+                        id: child_id,
+                        parent: task.id,
+                        depth: task.depth.saturating_add(1),
+                        wide_path: child_wide,
+                        name: child_name,
+                    });
+                }
             }
         } else if !(ignore_reparse && is_reparse) {
             let size = ((data.nFileSizeHigh as u64) << 32) | (data.nFileSizeLow as u64);
@@ -487,6 +871,7 @@ fn scan_single_dir_win32(
 fn sum_subtree_win32(
     root_wide: Vec<u16>,
     ignore_reparse: bool,
+    filter: &IgnoreFilter,
     progress: &ScanProgress,
     pattern_buf: &mut Vec<u16>,
 ) -> (u64, u32, u32) {
@@ -556,12 +941,21 @@ fn sum_subtree_win32(
                         .iter()
                         .position(|&c| c == 0)
                         .unwrap_or(data.cFileName.len());
+                    let name_slice = &data.cFileName[..name_len];
                     let mut child_wide = Vec::with_capacity(dir_wide.len() + 1 + name_len);
                     child_wide.extend_from_slice(&dir_wide);
                     child_wide.push(b'\\' as u16);
-                    child_wide.extend_from_slice(&data.cFileName[..name_len]);
-                    stack.push(child_wide);
-                    extra_dirs = extra_dirs.saturating_add(1);
+                    child_wide.extend_from_slice(name_slice);
+                    let skip = if filter.has_user_rules {
+                        let child_name = String::from_utf16_lossy(name_slice);
+                        filter.should_skip_win32(&child_name, &child_wide)
+                    } else {
+                        false
+                    };
+                    if !skip {
+                        stack.push(child_wide);
+                        extra_dirs = extra_dirs.saturating_add(1);
+                    }
                 }
             } else if !(ignore_reparse && is_reparse) {
                 let size = ((data.nFileSizeHigh as u64) << 32) | (data.nFileSizeLow as u64);
@@ -590,18 +984,86 @@ fn sum_subtree_win32(
     (total_bytes, total_files, extra_dirs)
 }
 
+#[cfg(windows)]
+impl IgnoreFilter {
+    fn should_skip_win32(&self, child_name: &str, child_wide: &[u16]) -> bool {
+        if !self.has_user_rules {
+            return false;
+        }
+        if !self.ignored_names_lower.is_empty()
+            && self.ignored_names_lower.contains(&child_name.to_lowercase())
+        {
+            return true;
+        }
+        if !self.ignored_paths_lower.is_empty() {
+            let p = display_from_extended_utf16(child_wide)
+                .trim_end_matches('\\')
+                .to_lowercase();
+            if self.ignored_paths_lower.contains(&p) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
 #[cfg(not(windows))]
+impl IgnoreFilter {
+    fn should_skip_unix(
+        &self,
+        entry: &std::fs::DirEntry,
+        child_path: &std::path::Path,
+        name: &str,
+    ) -> bool {
+        if self.virtual_mounts.contains(child_path) {
+            return true;
+        }
+        if self.has_user_rules {
+            if !self.ignored_names.is_empty() && self.ignored_names.contains(name) {
+                return true;
+            }
+            if !self.ignored_paths.is_empty() && self.ignored_paths.contains(child_path) {
+                return true;
+            }
+        }
+        if !self.allowed_devs.is_empty() {
+            use std::os::unix::fs::MetadataExt;
+            if let Ok(meta) = entry.metadata() {
+                if !self.allowed_devs.contains(&meta.dev()) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+#[cfg(not(windows))]
+#[inline]
+fn unix_file_size(meta: &std::fs::Metadata, use_apparent_size: bool) -> u64 {
+    use std::os::unix::fs::MetadataExt;
+    if use_apparent_size {
+        meta.len()
+    } else {
+        meta.blocks().saturating_mul(512)
+    }
+}
+
+#[cfg(not(windows))]
+#[allow(clippy::too_many_arguments)]
 fn scan_single_dir_unix(
     task: ScanTask,
     ignore_reparse: bool,
     max_store_depth: u16,
+    filter: &IgnoreFilter,
     local: &Worker<ScanTask>,
     next_id: &AtomicU32,
     active_tasks: &AtomicUsize,
     progress: &ScanProgress,
 ) -> DirRecord {
     if task.depth >= max_store_depth {
-        let (bytes, files, dirs) = sum_subtree_unix(task.path, ignore_reparse, progress);
+        let (bytes, files, dirs) =
+            sum_subtree_unix(task.path, ignore_reparse, filter, progress);
         return DirRecord {
             id: task.id,
             parent: task.parent,
@@ -645,17 +1107,23 @@ fn scan_single_dir_unix(
             continue;
         }
         if ft.is_dir() {
+            let child_path = entry.path();
+            let child_name = entry.file_name().to_string_lossy().into_owned();
+            if filter.should_skip_unix(&entry, &child_path, &child_name) {
+                continue;
+            }
             let child_id = next_id.fetch_add(1, Ordering::Relaxed);
             subdirs.push(ScanTask {
                 id: child_id,
                 parent: task.id,
                 depth: task.depth.saturating_add(1),
-                path: entry.path(),
-                name: entry.file_name().to_string_lossy().into_owned().into_boxed_str(),
+                path: child_path,
+                name: child_name.into_boxed_str(),
             });
         } else if ft.is_file() {
             if let Ok(meta) = entry.metadata() {
-                own_files_size = own_files_size.saturating_add(meta.len());
+                own_files_size = own_files_size
+                    .saturating_add(unix_file_size(&meta, filter.use_apparent_size));
                 own_file_count = own_file_count.saturating_add(1);
             }
         }
@@ -691,6 +1159,7 @@ fn scan_single_dir_unix(
 fn sum_subtree_unix(
     root: PathBuf,
     ignore_reparse: bool,
+    filter: &IgnoreFilter,
     progress: &ScanProgress,
 ) -> (u64, u32, u32) {
     let mut stack = Vec::with_capacity(32);
@@ -721,11 +1190,17 @@ fn sum_subtree_unix(
                 continue;
             }
             if ft.is_dir() {
-                stack.push(entry.path());
-                extra_dirs = extra_dirs.saturating_add(1);
+                let child_path = entry.path();
+                let child_name_os = entry.file_name();
+                let child_name = child_name_os.to_string_lossy();
+                if !filter.should_skip_unix(&entry, &child_path, &child_name) {
+                    stack.push(child_path);
+                    extra_dirs = extra_dirs.saturating_add(1);
+                }
             } else if ft.is_file() {
                 if let Ok(meta) = entry.metadata() {
-                    dir_bytes = dir_bytes.saturating_add(meta.len());
+                    dir_bytes =
+                        dir_bytes.saturating_add(unix_file_size(&meta, filter.use_apparent_size));
                     dir_files = dir_files.saturating_add(1);
                 }
             }
@@ -952,5 +1427,63 @@ mod tests {
         let root = tree.root().unwrap();
         assert!(root.total_size > 0);
         assert!(root.file_count >= 1);
+    }
+
+    #[test]
+    fn test_ignore_names_and_paths_during_scan() {
+        let tmp = std::env::temp_dir().join(format!("diskk_ignore_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("keep")).unwrap();
+        std::fs::create_dir_all(tmp.join("node_modules").join("pkg")).unwrap();
+        std::fs::create_dir_all(tmp.join("deep").join("skip_me")).unwrap();
+
+        std::fs::write(tmp.join("keep").join("a.bin"), vec![1u8; 4096]).unwrap();
+        std::fs::write(tmp.join("node_modules").join("pkg").join("b.bin"), vec![2u8; 8192]).unwrap();
+        std::fs::write(tmp.join("deep").join("skip_me").join("c.bin"), vec![3u8; 8192]).unwrap();
+        std::fs::write(tmp.join("deep").join("d.bin"), vec![4u8; 4096]).unwrap();
+
+        let opts = ScanOptions {
+            max_store_depth: 1, // Exercise both normal scan and sum_subtree path
+            ignored_names: vec!["node_modules".to_string()],
+            ignored_paths: vec![tmp.join("deep").join("skip_me")],
+            ..ScanOptions::default()
+        };
+        let tree = scan_directory(tmp.clone(), opts, Arc::new(ScanProgress::new()));
+        let root = tree.root().unwrap();
+        assert_eq!(root.file_count, 2);
+        assert!(root.total_size >= 8192);
+        for &cid in tree.children_of(0) {
+            assert_ne!(tree.node_name(cid), "node_modules");
+        }
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_scanner_config_to_scan_options_and_serde() {
+        let cfg = ScannerConfig {
+            ignore_reparse_points: true,
+            stay_on_same_filesystem: true,
+            use_apparent_size: false,
+            max_store_depth: 6,
+            thread_count: 4,
+            enabled_presets: vec![IgnorePreset::JsDependencies],
+            custom_ignores: vec![
+                "my_cache".to_string(),
+                if cfg!(windows) {
+                    r"C:\Games\Steam".to_string()
+                } else {
+                    "/var/cache".to_string()
+                },
+            ],
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        let parsed: ScannerConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, cfg);
+
+        let opts = parsed.to_scan_options();
+        assert!(opts.ignored_names.contains(&"node_modules".to_string()));
+        assert!(opts.ignored_names.contains(&"my_cache".to_string()));
+        assert_eq!(opts.ignored_paths.len(), 1);
     }
 }
